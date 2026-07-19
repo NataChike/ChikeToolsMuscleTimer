@@ -1,0 +1,24 @@
+.step-card {
+    cursor: grab;
+    user-select: none;
+}
+
+.step-card:active {
+    cursor: grabbing;
+}
+
+.step-card-handle {
+    font-size: 1.1rem;
+    color: var(--muted);
+    line-height: 1;
+}
+
+.step-card-name {
+    font-weight: 600;
+}
+
+.step-card-time {
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+    white-space: nowrap;
+}
