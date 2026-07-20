@@ -103,8 +103,8 @@ export default function TimerForm({ value, onChange }: TimerFormProps) {
                         className="form-control"
                         min="0"
                         max="99"
-                        value={value.restMinutes}
-                        onChange={(e) => onChange({ ...value, restMinutes: Number(e.target.value)})}
+                        value={value.restSetMinutes}
+                        onChange={(e) => onChange({ ...value, restSetMinutes: Number(e.target.value)})}
                         />
                         <span className="input-group-text">分</span>
 
@@ -113,8 +113,8 @@ export default function TimerForm({ value, onChange }: TimerFormProps) {
                         className="form-control"
                         min="0"
                         max="59"
-                        value={value.restSeconds}
-                        onChange={(e) => onChange({ ...value, restSeconds: Number(e.target.value)})}
+                        value={value.restSetSeconds}
+                        onChange={(e) => onChange({ ...value, restSetSeconds: Number(e.target.value)})}
                         />
                         <span className="input-group-text">秒</span>
                     </div>

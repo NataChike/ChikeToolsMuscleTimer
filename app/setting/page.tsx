@@ -11,6 +11,7 @@ export default function Setting() {
 
     const handleApplyMenu = () => {
         localStorage.setItem("menu", JSON.stringify(value));
+        router.push("/");
     };
 
     const handleSaveMenu = () => {

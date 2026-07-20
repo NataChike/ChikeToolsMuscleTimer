@@ -18,7 +18,7 @@ export default function StepCard({
     onDragEnter,
     onDragEnd,
 }: StepCardProps) {
-    const totalSeconds = step.minutes * 60 + step.seconds;
+    const totalSeconds = step.workMinutes * 60 + step.workSeconds;
 
     return (
         <div

@@ -5,8 +5,8 @@ export interface Menu {
     setCount: number;
     prepareMinutes: number;
     prepareSeconds: number;
-    restMinutes: number;
-    restSeconds: number;
+    restSetMinutes: number;
+    restSetSeconds: number;
     steps: Step[];
 }
 
@@ -15,7 +15,7 @@ export const emptyMenu: Menu = {
     setCount: 0,
     prepareMinutes: 0,
     prepareSeconds: 0,
-    restMinutes: 0,
-    restSeconds: 0,
+    restSetMinutes: 0,
+    restSetSeconds: 0,
     steps: [],
 };

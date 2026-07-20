@@ -1,7 +1,7 @@
 export interface Step {
     name: string;
-    minutes: number;
-    seconds: number;
+    workMinutes: number;
+    workSeconds: number;
     restMinutes: number;
     restSeconds: number;
     memo: string;
@@ -9,8 +9,8 @@ export interface Step {
 
 export const emptyStep: Step = {
     name: "",
-    minutes: 0,
-    seconds: 0,
+    workMinutes: 0,
+    workSeconds: 0,
     restMinutes: 0,
     restSeconds: 0,
     memo: "",

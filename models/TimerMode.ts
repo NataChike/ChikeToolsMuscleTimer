@@ -1,1 +1,1 @@
-export type TimerMode = "work" | "rest" | "prepare";
+export type TimerMode = "work" | "rest" | "setRest" | "prepare";

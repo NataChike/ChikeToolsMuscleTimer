@@ -26,8 +26,8 @@ export default function StepForm({ value, onChange }: StepFormProps) {
                             min="0"
                             max="99"
                             className="form-control"
-                            value={value.minutes}
-                            onChange={(e) => onChange({ ...value, minutes: Number(e.target.value) })}
+                            value={value.workMinutes}
+                            onChange={(e) => onChange({ ...value, workMinutes: Number(e.target.value) })}
                         />
                         <span className="input-group-text">分</span>
 
@@ -36,8 +36,8 @@ export default function StepForm({ value, onChange }: StepFormProps) {
                             min="0"
                             max="59"
                             className="form-control"
-                            value={value.seconds}
-                            onChange={(e) => onChange({ ...value, seconds: Number(e.target.value) })}
+                            value={value.workSeconds}
+                            onChange={(e) => onChange({ ...value, workSeconds: Number(e.target.value) })}
                         />
                         <span className="input-group-text">秒</span>
                     </div>

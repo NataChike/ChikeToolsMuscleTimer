@@ -10,100 +10,129 @@ import { formatTime } from "@/utils/formatTime";
 import styles from "./page.module.css";
 import { emptyMenu, Menu } from "@/models/Menu";
 import { TimerMode } from "@/models/TimerMode";
+import { Step } from "@/models/Step";
 
+// 指定したフェーズ（mode + ステップ番号）の秒数を計算する
+function durationOf(mode: TimerMode, index: number, menu: Menu): number {
+    const step: Step | undefined = menu.steps[index];
+
+    switch (mode) {
+        case "prepare":
+            return menu.prepareMinutes * 60 + menu.prepareSeconds;
+        case "work":
+            return step ? step.workMinutes * 60 + step.workSeconds : 0;
+        case "rest":
+            return step ? step.restMinutes * 60 + step.restSeconds : 0;
+        case "setRest":
+            return menu.restSetMinutes * 60 + menu.restSetSeconds;
+    }
+}
+
+// 次のフェーズに更新する
+function computeNextPhase(
+    fromMode: TimerMode,
+    fromIndex: number,
+    menu: Menu
+): { mode: TimerMode; index: number } | null {
+    switch (fromMode) {
+        case "prepare":
+            return { mode: "work", index: fromIndex };
+
+        case "work": {
+            const step = menu.steps[fromIndex];
+            if (!step) return null;
+            return { mode: "rest", index: fromIndex };
+        }
+
+        case "rest":
+            if (fromIndex < menu.steps.length - 1) {
+                return { mode: "work", index: fromIndex + 1 };
+            }
+            return null;
+
+        case "setRest":
+            return { mode: "work", index: fromIndex };
+    }
+}
+
+// 次のフェーズが０秒の場合にスキップする
+function resolveNextStoppingPhase(
+    fromMode: TimerMode,
+    fromIndex: number,
+    menu: Menu
+): { mode: TimerMode; index: number } | null {
+    let next = computeNextPhase(fromMode, fromIndex, menu);
+
+    while (next && durationOf(next.mode, next.index, menu) <= 0) {
+        next = computeNextPhase(next.mode, next.index, menu);
+    }
+
+    return next;
+}
+
+// 「最初のフェーズ」を解決する（準備時間が0秒なら、workまで自動的に飛ばす）
+function resolveInitialPhase(menu: Menu): { mode: TimerMode; index: number } {
+    if (durationOf("prepare", 0, menu) > 0) {
+        return { mode: "prepare", index: 0 };
+    }
+    return resolveNextStoppingPhase("prepare", 0, menu) ?? { mode: "prepare", index: 0 };
+}
 export default function Page() {
 
     const router = useRouter();
+    const [loading, setLoading] = useState(true);
     const [isMenuListModalOpen, setIsMenuListModalOpen] = useState(false);
     const [menu, setMenu] = useState<Menu>(emptyMenu);
     const [currentStepIndex, setCurrentStepIndex] = useState(0);
+    const [currentSetIndex, setCurrentSetIndex] = useState(0);
     const [mode, setMode] = useState<TimerMode>("prepare");
+    const [isFinished, setIsFinished] = useState(false);
     const currentStep = menu.steps[currentStepIndex];
     const hasNextStep =
         currentStepIndex < menu.steps.length - 1;
-    const currentTime = (() => {
-        switch (mode) {
-            case "prepare":
-                return menu.prepareMinutes * 60 + menu.prepareSeconds;
-            case "work":
-                return currentStep ? currentStep.minutes * 60 + currentStep.seconds : 0;
-            case "rest":
-                return currentStep ? currentStep.restMinutes * 60 + currentStep.restSeconds : 0;
-            default:
-                return 0;
-        }
-    })();
+    const currentTime = durationOf(mode, currentStepIndex, menu);
 
     const remainingSetCount =
-        Math.max(menu.steps.length - currentStepIndex, 0);
+        Math.max(menu.setCount - 1 - currentSetIndex, 0);
 
     const nextStep = menu.steps[currentStepIndex + 1];
 
-    // 現在のフェーズを一意に特定するキー（mode+ステップ番号+実際の秒数のいずれかが
-    // 変わったら必ず変化する。秒数も含めているのは、mode/ステップ番号が同じまま
-    // メニューの実データだけが後から読み込まれるケース（初期化時のlocalStorage読込等）
-    // でも確実にリセットを検知するため）
-    const phaseKey = `${mode}-${currentStepIndex}-${currentTime}`;
+    // modeとcurrentStepIndexを組み合わせて、どのフェーズかを管理する
+    const phaseKey = `${mode}-${currentSetIndex}-${currentStepIndex}-${currentTime}`;
 
     //初回描画時
     useEffect(() => {
         const savedMenu = localStorage.getItem("menu");
         if (savedMenu) {
-            const menu: Menu = JSON.parse(savedMenu);
-            setMenu(menu);
+            const loadedMenu: Menu = JSON.parse(savedMenu);
+            const initial = resolveInitialPhase(loadedMenu);
+            setMenu(loadedMenu);
+            setMode(initial.mode);
+            setCurrentStepIndex(initial.index);
         }
+        setLoading(false);
     }, []);
 
-    // 同じフェーズ（phaseKey）に対してmoveNextが二重に発火しても、
-    // 2回以上進んでしまわないようにするためのガード
-    const advancedForPhaseRef = useRef<string | null>(null);
 
     // 残り時間監視が0になったときorステップがすべて終わったとき
     const moveNext = useCallback(() => {
-        if (advancedForPhaseRef.current === phaseKey) {
-            // このフェーズはすでに次へ進める処理を実行済み
-            return false;
-        }
-        advancedForPhaseRef.current = phaseKey;
-
-        switch (mode) {
-            case "prepare":
-                setMode("work");
+        const next = resolveNextStoppingPhase(mode, currentStepIndex, menu);
+        if (!next) {
+            if (remainingSetCount != 0) {
+                setCurrentSetIndex(currentSetIndex + 1);
+                setMode("setRest");
+                setCurrentStepIndex(0);
                 return true;
-
-            case "work": {
-                if (!currentStep) return false;
-
-                const hasRest =
-                    currentStep.restMinutes > 0 ||
-                    currentStep.restSeconds > 0;
-
-                if (hasRest) {
-                    setMode("rest");
-                    return true;
-                }
-
-                if (hasNextStep) {
-                    setCurrentStepIndex(prev => prev + 1);
-                    setMode("work");
-                    return true;
-                }
-
-                return false;
             }
+            setIsFinished(true);
+            return false;
+        };
+        setMode(next.mode);
+        setCurrentStepIndex(next.index);
+        return true;
+    }, [mode, currentStepIndex, menu, phaseKey]);
 
-            case "rest":
-                if (hasNextStep) {
-                    setCurrentStepIndex(prev => prev + 1);
-                    setMode("work");
-                    return true;
-                }
-
-                return false;
-        }
-    }, [mode, currentStep, hasNextStep, phaseKey]);
-
-    // タイマーが終了(0秒)になったタイミングでmoveNextをコールバックする
+    // タイマーが終了(1秒)になったタイミングでmoveNextをコールバックする
     const handleTimerFinish = useCallback(() => {
         moveNext();
     }, [mode, currentStep, hasNextStep]);
@@ -124,6 +153,21 @@ export default function Page() {
         hasStartedRef.current = true;
         start();
     };
+    const handleReset = () => {
+        const initial = resolveInitialPhase(menu);
+
+        hasStartedRef.current = false;
+        setMode(initial.mode);
+        setCurrentStepIndex(initial.index);
+        setCurrentSetIndex(0);
+        reset();
+    };
+    // 「最初から」：メニュー自体はそのまま、フェーズだけ最初の状態に戻す
+    const handleRestart = () => {
+        handleReset();
+        setIsFinished(false);
+    };
+
 
     // フェーズが切り替わったときの自動継続。
     // ・一度も開始されていない間（ページを開いた直後）は何もしない
@@ -132,17 +176,11 @@ export default function Page() {
     // work/restの秒数がたまたま同じ場合でも確実に切り替わりを検知するため。
     useEffect(() => {
         if (!hasStartedRef.current) return;
-
-        if (currentTime <= 0) {
-            // 0秒フェーズはカウントダウンが発生しないため、その場で次のフェーズへ進める
-            // eslint-disable-next-line react-hooks/set-state-in-effect
-            moveNext();
-            return;
-        }
-
         start();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [phaseKey]);
+
+    if (loading) return <span className="spinner-border spinner-border-sm text-secondary" role="status" />
 
     return (
         <div className={`${styles.dashboard} py-4`}>
@@ -172,7 +210,10 @@ export default function Page() {
             </div>
 
             <div className="title d-flex align-items-center justify-content-center mb-2">
-                <h2>{menu?.name}/{mode === "prepare" ? "準備時間" : currentStep?.name}</h2>
+                <h2>{menu?.name}/{mode === "prepare" ? "準備時間" :
+                    mode === "rest" ? `${currentStep?.name} ～休憩～` :
+                        mode === "setRest" ? "～セット間休憩～" :
+                            currentStep?.name}</h2>
             </div>
 
             <div className="timer card d-flex flex-column p-3 mb-2">
@@ -191,7 +232,7 @@ export default function Page() {
             <div className={`${styles.workStatus} d-flex gap-2 mb-2 text-center`}>
                 <div className="card p-3">
                     <div className="card-header">
-                        残りセット数
+                        残りステップ数
                     </div>
 
                     <div className="card-body">
@@ -217,7 +258,14 @@ export default function Page() {
             </div>
 
             <div className={styles.dashboardFooter}>
-                {!isRunning ? (
+                {isFinished ? (
+                    <button
+                        className="btn btn-primary"
+                        onClick={handleRestart}
+                    >
+                        最初から
+                    </button>
+                ) : !isRunning ? (
                     <button
                         className="btn btn-primary"
                         onClick={handleStart}
@@ -235,7 +283,7 @@ export default function Page() {
 
                         <button
                             className="btn btn-primary"
-                            onClick={() => reset()}
+                            onClick={handleReset}
                         >
                             リセット
                         </button>
